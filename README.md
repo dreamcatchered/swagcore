@@ -253,3 +253,7 @@ reports/          отчёты по сессиям и состоянию пла�
 * control-plane: Go 1.26+, Linux, systemd (опционально), nginx
 * нода: Go не нужен — только ОС. Docker нужен для `mode: docker`
 * зависимости Go: gorilla/websocket, kardianos/service, yaml.v3, modernc.org/sqlite
+
+### DreamID (optional administrator SSO)
+
+Register a confidential OAuth client `swagcore` with the exact callback `https://core.swag.best/auth/dreamid/callback` on `https://id.swag.best`. Require Authorization Code + PKCE S256 and exact redirect matching on the provider. Set `DREAMID_CLIENT_SECRET` and `DREAMID_ADMIN_USER_ID` (independently verified immutable numeric DreamID account ID) in the protected service environment, never in Git. SSO is disabled unless both values are present and valid. Usernames, email addresses and domain membership do not grant admin access. The existing token login remains available. SSO sessions expire after 12 hours and are invalidated on restart or logout. Deploy only after confirming the administrator identity and testing on staging.

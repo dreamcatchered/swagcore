@@ -48,6 +48,7 @@ type Server struct {
 	// loginMu/loginFails — простая защита /login от перебора токена.
 	loginMu    sync.Mutex
 	loginFails map[string]loginFail
+	dreamID    *dreamIDAuth
 }
 
 type loginFail struct {
@@ -72,6 +73,7 @@ func New(st *store.Store, h *hub.Hub, adminToken, publicBase string) *Server {
 		PublicBase:   publicBase,
 		artifactsDir: artDir,
 		loginFails:   map[string]loginFail{},
+		dreamID:      newDreamIDAuth(),
 		tpl: template.Must(template.New("root").Funcs(template.FuncMap{
 			"seq":     seq,
 			"divf":    divAny,
@@ -103,6 +105,8 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/add-node", s.handlePage)
 	mux.HandleFunc("/ai", s.handlePage)
 	mux.HandleFunc("/login", s.handleLogin)
+	mux.HandleFunc("/auth/dreamid", s.handleDreamIDStart)
+	mux.HandleFunc("/auth/dreamid/callback", s.handleDreamIDCallback)
 	mux.HandleFunc("/logout", s.handleLogout)
 
 	// action-роуты (POST из форм)
@@ -219,6 +223,9 @@ func (s *Server) adminAuthorized(r *http.Request) bool {
 		tok = strings.TrimPrefix(auth, "Bearer ")
 	} else if c, err := r.Cookie("admin_token"); err == nil {
 		tok = c.Value
+	}
+	if r.Header.Get("Authorization") == "" && s.dreamID != nil && s.dreamID.authorized(r) {
+		return true
 	}
 	if s.AdminToken == "" || tok == "" {
 		return false
@@ -740,6 +747,9 @@ func (s *Server) handleAgentUpload(w http.ResponseWriter, r *http.Request) {
 
 // uploadAuthorized проверяет админ-токен или токен ноды.
 func (s *Server) uploadAuthorized(r *http.Request) bool {
+	if s.dreamID != nil && s.dreamID.authorized(r) {
+		return true
+	}
 	if s.nodeAuthorized(r) {
 		return true
 	}
@@ -1272,12 +1282,17 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	errCode := r.URL.Query().Get("err")
 	s.render(w, "login", map[string]any{
-		"Error":       errCode != "",
-		"RateLimited": errCode == "rate",
+		"Error":          errCode != "" && errCode != "sso",
+		"DreamIDEnabled": s.dreamID != nil,
+		"DreamIDError":   errCode == "sso",
+		"RateLimited":    errCode == "rate",
 	})
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if s.dreamID != nil {
+		s.dreamID.logout(w, r)
+	}
 	http.SetCookie(w, &http.Cookie{Name: "admin_token", Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
@@ -1496,6 +1511,9 @@ func (s *Server) handleProjectPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) isLoggedIn(r *http.Request) bool {
+	if s.dreamID != nil && s.dreamID.authorized(r) {
+		return true
+	}
 	if c, err := r.Cookie("admin_token"); err == nil && subtleConstEq(c.Value, s.AdminToken) {
 		return true
 	}

@@ -1288,6 +1288,8 @@ button:hover{background:#262626}
 <div class="msg warn">Слишком много попыток. Подождите минуту и повторите.</div>
 {{end}}
 {{end}}
+{{if .DreamIDError}}<div class="msg err">Не удалось войти через dreamID. Проверьте учётную запись и повторите.</div>{{end}}
+{{if .DreamIDEnabled}}<a href="/auth/dreamid" style="display:block;text-align:center;padding:12px;background:#0a0a0a;color:#fff;text-decoration:none;border-radius:8px;font-weight:700;margin-bottom:16px">Войти через dreamID</a><p class="sub" style="text-align:center;margin:0 0 16px">или через токен администратора</p>{{end}}
 <form method="post" action="/login">
 <label for="t">Токен администратора</label>
 <input id="t" type="password" name="admin_token" placeholder="вставьте токен" autofocus autocomplete="current-password" required>
